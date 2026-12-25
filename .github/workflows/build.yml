@@ -1,0 +1,71 @@
+name: build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Source/**, tools/**, CMakeLists.txt, .github/workflows/build.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: macOS }
+          - { os: windows-latest, name: Windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Build
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+          cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Compare with the reference
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          pip install -q -r tools/requirements.txt
+          build/bin/render render/out.wav
+          python tools/compare.py render/out.wav
+
+      - name: Package
+        run: |
+          mkdir -p dist/SoftReese
+          cd build/SoftReese_artefacts/Release
+          cp -R VST3/SoftReese.vst3 "$GITHUB_WORKSPACE/dist/SoftReese/"
+          if [ "$RUNNER_OS" = macOS ]; then
+            cp -R AU/SoftReese.component Standalone/SoftReese.app "$GITHUB_WORKSPACE/dist/SoftReese/"
+          else
+            cp Standalone/SoftReese.exe "$GITHUB_WORKSPACE/dist/SoftReese/"
+          fi
+          cd "$GITHUB_WORKSPACE/dist"
+          cp ../README.md SoftReese/
+          if [ "$RUNNER_OS" = macOS ]; then
+            for bundle in SoftReese/SoftReese.*; do
+              codesign --force --deep --sign - "$bundle"
+              codesign --verify --deep --strict "$bundle"
+            done
+            ditto -c -k --keepParent SoftReese SoftReese-macOS.zip
+          else
+            7z a SoftReese-Windows.zip SoftReese
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SoftReese-${{ matrix.name }}
+          path: dist/*.zip
+          if-no-files-found: error
