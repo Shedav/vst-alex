@@ -1,6 +1,8 @@
 # SoftReese
 
 A monophonic reese bass with a drawable LFO envelope on the filter. It plays a finished sound right after loading: hold the note F# (MIDI 30).
+<img width="941" height="755" alt="Screenshot 2026-12-25 at 13 23 46" src="https://github.com/user-attachments/assets/769a002f-f203-494e-baeb-da11ce97637d" />
+
 
 ## macOS 11 or later (Intel and Apple Silicon)
 
